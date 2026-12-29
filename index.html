@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>POCKII</title><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-title" content="POCKII">
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>POCKII</title><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png"><link rel="icon" type="image/png" href="favicon.png"><link rel="icon" type="image/png" sizes="192x192" href="icon-192.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#0e0620"><meta name="apple-mobile-web-app-title" content="POCKII">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -15,6 +15,7 @@ header{display:flex;align-items:center;justify-content:space-between;margin-bott
 #menu{position:fixed;z-index:6;top:0;bottom:0;left:0;width:260px;padding:24px 16px;display:flex;flex-direction:column;gap:8px;background:#1d0b36ee;border-right:1px solid #ff8fd066;box-shadow:0 0 40px #ff3fa455;overflow:auto;transform:translateX(-110%);transition:.3s}#menu.open{transform:none}#menu button{text-align:left}
 .av{width:80px;height:80px;border-radius:50%;object-fit:cover;box-shadow:0 0 18px #ff3fa4}
 .hide{display:none!important}#lock{position:fixed;inset:0;z-index:9;background:#170a2e;display:flex;flex-direction:column;justify-content:center;padding:40px;text-align:center}#toast{position:fixed;z-index:8;top:14px;left:16px;right:16px;background:#ff3fa4;padding:16px;border-radius:20px;text-align:center}
+.vb{columns:2;column-gap:12px}.vc{break-inside:avoid;padding:8px;margin-bottom:12px;border-radius:22px;background:#ffffff14;border:1px solid #ffffff38;text-align:center;overflow-wrap:anywhere}.vc img{display:block;width:100%;border-radius:16px}.vc p{margin:8px 4px}.vc button{padding:6px 10px;font-size:13px}.vc.done{border-color:#ff8fd0;box-shadow:0 0 18px #ff3fa488}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body><main id="view"></main><aside id="menu"></aside>
 <form id="lock" class="hide"><h2>Enter your PIN</h2><input id="pin" type="password" inputmode="numeric" maxlength="4" required><button class="p">Unlock</button><p id="pinMsg"></p><button type="button" id="forgot">Forgot PIN? Log out</button></form>
@@ -123,7 +124,7 @@ const oldLoad=load;
 load=async()=>{await oldLoad();
  const[n,a]=await Promise.all([db.from("pockii_notes").select("*").order("updated_at",{ascending:false}),db.from("pockii_avatars").select("data").eq("user_id",user.id).maybeSingle()]);
  if(n.error||a.error)return alert((n.error||a.error).message);
- D.notes=n.data;D.av=a.data?.data;render()};
+ D.notes=n.data.filter(x=>x.title!=="pockii:vision");D.vision=n.data.filter(x=>x.title==="pockii:vision");D.av=a.data?.data;render()};
 const save=async n=>{clearTimeout(timers[n.id]);delete timers[n.id];
  const{error}=await db.from("pockii_notes").update({title:n.title,body:n.body,updated_at:n.updated_at}).eq("id",n.id);
  if(openNote===n.id&&q("#nstate"))q("#nstate").textContent=error?"Not saved: "+error.message:"Saved ✓"};
@@ -194,5 +195,26 @@ document.addEventListener("click",async e=>{if(e.target.closest("button")?.datas
 document.addEventListener("change",async e=>{const t=e.target;
  if(t.name==="city"){put("city",t.value);render();pray()}
  if(t.id==="share"){if(await must(db.from("pockii_partner").update(t.checked?{share:true}:{share:false,last_start:null}).eq("owner",user.id)))await load()}});
+}
+/*pockii-vision*/
+{
+const q=s=>document.querySelector(s),read=x=>{try{return JSON.parse(x.body)||{}}catch{return{}}};
+PAGES.Vision="🔮";
+pages.Vision=()=>card("Add to my vision board",`<form id="vform"><label>Photo (optional)<input type="file" accept="image/*" id="vphoto"></label><input id="vtext" maxlength="120" placeholder="My dream or affirmation" aria-label="My dream or affirmation"><button class="p">Add to board ✨</button></form>`)
+ +card("My vision board",(D.vision||[]).length?`<div class="vb">${D.vision.map(x=>{const v=read(x);return`<div class="vc ${v.done?"done":""}">${/^data:image\//.test(v.img)?`<img src="${esc(v.img)}" alt="${esc(v.text||"Vision photo")}">`:""}${v.text?`<p>${esc(v.text)}</p>`:""}<button data-vdone="${x.id}">${v.done?"💖 Came true":"♡ Came true?"}</button> <button data-vdel="${x.id}" aria-label="Delete">✕</button></div>`}).join("")}</div>`:"<small>Your board is empty. Add your first dream.</small>");
+const shrink=file=>new Promise((ok,no)=>{const i=new Image(),url=URL.createObjectURL(file);
+ i.onload=()=>{const r=Math.min(1,700/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=Math.round(i.width*r);c.height=Math.round(i.height*r);const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,c.width,c.height);g.drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL("image/jpeg",.75))};
+ i.onerror=()=>no(new Error("That photo type can’t be opened. Please choose a JPG or PNG."));i.src=url});
+document.addEventListener("submit",async e=>{const f=e.target;if(f.id!=="vform")return;e.preventDefault();
+ const file=q("#vphoto").files[0],text=q("#vtext").value.trim(),b=f.querySelector("button");
+ if(!file&&!text)return alert("Add a photo or some words first.");
+ b.disabled=true;
+ try{const img=file?await shrink(file):"";
+  const{data,error}=await db.from("pockii_notes").insert({user_id:user.id,title:"pockii:vision",body:JSON.stringify({img,text,done:false})}).select().single();
+  if(error)throw error;D.vision=[data,...(D.vision||[])];render()}
+ catch(err){b.disabled=false;alert("Not saved: "+err.message)}});
+document.addEventListener("click",async e=>{const b=e.target.closest("button");if(!b)return;const d=b.dataset;
+ if(d.vdone){const x=D.vision.find(n=>n.id==d.vdone),v=read(x);v.done=!v.done;const body=JSON.stringify(v),{error}=await db.from("pockii_notes").update({body}).eq("id",x.id);if(error)return alert(error.message);x.body=body;render()}
+ if(d.vdel&&confirm("Delete this from your board?")){const{error}=await db.from("pockii_notes").delete().eq("id",d.vdel);if(error)return alert(error.message);D.vision=D.vision.filter(n=>n.id!=d.vdel);render()}});
 }
 </script></body></html>
