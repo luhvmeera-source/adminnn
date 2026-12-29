@@ -145,66 +145,74 @@ document.addEventListener("change",e=>{const t=e.target;if(t.id!=="avatar"||!t.f
   const data=c.toDataURL("image/jpeg",.8),{error}=await db.from("pockii_avatars").upsert({user_id:user.id,data});
   if(error)return alert("Picture not saved: "+error.message);D.av=data;render()};
  i.src=URL.createObjectURL(t.files[0])});
-}<script>
-(() => {
-  const fileInput = document.getElementById("f");
-  const message = document.getElementById("m");
-
-  function merge(source, head, addon) {
-    const headEnd = source.indexOf("</head>");
-    const bodyEnd = source.lastIndexOf("</body>");
-
-    if (source.includes("/*pockii-addon*/")) {
-      throw new Error("This POCKII file is already updated.");
-    }
-
-    if (
-      headEnd < 0 ||
-      bodyEnd < headEnd ||
-      !source.includes("pockii-notes-v1") ||
-      !source.trimEnd().endsWith("</html>")
-    ) {
-      throw new Error("Please select your complete original POCKII index.html.");
-    }
-
-    return (
-      source.slice(0, headEnd) +
-      head +
-      source.slice(headEnd, bodyEnd) +
-      "<scr" + "ipt>" + addon + "</scr" + "ipt>" +
-      source.slice(bodyEnd)
-    );
-  }
-
-  fileInput.addEventListener("change", async () => {
-    const file = fileInput.files?.[0];
-    if (!file) return;
-
-    try {
-      message.textContent = "Preparing your POCKII update...";
-
-      const source = await file.text();
-      const head = document.getElementById("h").textContent;
-      const addon = document.getElementById("a").textContent;
-
-      const updated = merge(source, head, addon);
-
-      const url = URL.createObjectURL(
-        new Blob([updated], { type: "text/html" })
-      );
-
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "index.html";
-      link.click();
-
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-
-      message.textContent =
-        "Success! Your combined POCKII index.html has been downloaded.";
-    } catch (error) {
-      message.textContent = error.message;
-    }
-  });
-})();
+}<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Update POCKII</title></head>
+<body style="font-family:system-ui;max-width:420px;margin:40px auto;padding:16px">
+<h2>Update POCKII</h2><p>Choose your current website file. A new index.html will download. Your original is not changed.</p>
+<input type="file" id="f" accept=".html,.htm,text/html"><p id="m"></p>
+<script type="text/plain" id="a">/*pockii-addon*/
+{
+Object.assign(PAGES,{Partner:"💞",Planner:"⏰",Vision:"🖼️"});
+const me=()=>user.email.toLowerCase(),mail=u=>{u=u.toLowerCase().trim();return u.includes("@")?u:u+"@users.pockii.app"};
+const hm=t=>(t||"").slice(0,5),span=x=>[x.day||"Every day",hm(x.from_time)+(x.to_time?" to "+hm(x.to_time):"")].join(", ");
+let preview="",broken="";
+const oldLoad=load;
+load=async()=>{await oldLoad();
+ const r=await Promise.all(["pockii_partners","pockii_shared_tasks","pockii_schedule","pockii_vision"].map(t=>db.from(t).select("*").order("created_at",{ascending:false})));
+ [D.links,D.shared,D.plan,D.vision]=r.map(x=>x.data||[]);broken=r.find(x=>x.error)?.error.message||"";render()};
+const warn=()=>broken?card("Setup needed",`<small>Run pockii-setup.sql in Supabase. ${esc(broken)}</small>`):"";
+const times=(req=true)=>`<label>From<input type="time" name="from_time" required></label><label>To<input type="time" name="to_time" ${req?"required":""}></label>`;
+const tick=x=>`<label><input type="checkbox" data-shared="${x.id}" ${x.is_done?"checked":""}>${esc(x.title)}</label><br><small>${span(x)}, added by ${esc(x.added_by)}</small>`;
+const taskForm=owner=>form("shared",`<input type="hidden" name="owner" value="${owner}">`+inp("title","Task")+inp("day","Date","date",today())+times(),"Add task");
+pages.Partner=()=>{const mine=(D.links||[]).filter(l=>l.user_id===user.id),theirs=(D.links||[]).filter(l=>l.partner_email===me());
+ return warn()+card("My partner",`<p><small>Ask your partner to create an account first, then enter their exact username. They can only see and add shared tasks.</small></p>`+form("partner",inp("username","Partner’s username"),"Link partner")+rows("pockii_partners",l=>esc(l.partner_email.split("@")[0]),mine))
+ +card("Our shared tasks",taskForm(user.id)+rows("pockii_shared_tasks",tick,(D.shared||[]).filter(x=>x.user_id===user.id)))
+ +theirs.map(l=>card("Tasks for "+esc(l.owner_name),taskForm(l.user_id)+(D.shared||[]).filter(x=>x.user_id===l.user_id).map(x=>`<div class="row"><span>${tick(x)}</span></div>`).join(""))).join("")};
+const list=k=>rows("pockii_schedule",x=>`${esc(x.title)}<br><small>${span(x)}</small> <button data-cal="${x.id}">Add to phone calendar</button>`,(D.plan||[]).filter(x=>x.kind===k).sort((a,b)=>((a.day||"")+a.from_time).localeCompare((b.day||"")+b.from_time)));
+pages.Planner=()=>warn()+card("Study and time limits",form("study",inp("title","Study, screen time…")+inp("day","Date","date",today())+times(),"Add time block")+list("study"))
+ +card("Prayer reminders",form("prayer",sel("title",["Fajr","Dhuhr","Asr","Maghrib","Isha","Morning prayer","Evening prayer"])+'<label>Time<input type="time" name="from_time" required></label><input name="other" placeholder="Or type your own prayer name">',"Add daily reminder")+list("prayer"));
+pages.Vision=()=>warn()+card("Add to my vision board",`<label>Picture<input type="file" accept="image/*" id="vpic"></label>`+(preview?`<img src="${preview}" alt="Preview" style="width:100%;border-radius:18px;margin-bottom:9px">`:"")+form("vision",inp("caption","Caption or dream"),"Save to board"))
+ +card("My vision board",`<div class="two">${(D.vision||[]).map(v=>`<figure style="margin:0"><img src="${esc(v.image)}" alt="${esc(v.caption)}" data-zoom="1" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:18px"><figcaption>${esc(v.caption)} <button data-del="pockii_vision" data-id="${v.id}" aria-label="Delete">✕</button></figcaption></figure>`).join("")||"<small>Add your first picture.</small>"}</div>`);
+const oldCycle=pages.Cycle;
+pages.Cycle=()=>{const len=+get("cyclen"+user.id)||28,DAY=864e5,days=[...new Set(D[CY].map(x=>x.start_date))].filter(x=>x<=today()).sort().reverse();
+ let start=days[0];for(const d of days){if((Date.parse(start)-Date.parse(d))/DAY<=2)start=d;else break}
+ const input=`<label>My usual cycle length (days)<input id="cyclen" type="number" min="21" max="40" value="${len}"></label>`;
+ if(!start)return oldCycle()+card("Cycle phases",input+"<small>Log the first day of your period to see your phases.</small>");
+ const n=Math.floor((Date.parse(today())-Date.parse(start))/DAY)+1,o=len-14,at=i=>new Date(Date.parse(start)+(i-1)*DAY).toLocaleDateString("en-GB",{day:"numeric",month:"short",timeZone:"UTC"});
+ const P=[["🩸 Menstrual",1,5,"Your period. Rest and hydrate."],["🌱 Follicular",6,o-2,"Energy often builds."],["🌕 Ovulation",o-1,o+1,"Estimated fertile peak."],["🌙 Luteal",o+2,len,"PMS can appear. Be gentle with yourself."]];
+ return oldCycle()+card("Cycle phases",input+`<p>${n>len?"Your next period may be due. Log it when it starts.":"Today is day "+n}</p>`+P.map(([t,a,b,tip])=>`<div class="row ${n>=a&&n<=b?"on":""}"><span>${t}<br><small>Days ${a}–${b}: ${at(a)} to ${at(b)}. ${tip}</small></span></div>`).join("")+"<small>Estimates only. Do not use them for contraception or diagnosis.</small>")};
+document.addEventListener("submit",async e=>{const f=e.target,k=f.dataset.k;if(!["partner","shared","study","prayer","vision"].includes(k))return;e.preventDefault();
+ const v=Object.fromEntries(new FormData(f)),name=user.user_metadata?.username||profile.username;
+ if(k==="partner"){if(mail(v.username)===me())return alert("Enter your partner’s username, not yours.");add("pockii_partners",{partner_email:mail(v.username),owner_name:name})}
+ if(k==="shared"){const{owner,...t}=v;run(db.from("pockii_shared_tasks").insert({...t,user_id:owner,added_by:name}))}
+ if(k==="study"){if(v.to_time<=v.from_time)return alert("“To” must be after “From”.");ask();add("pockii_schedule",{...v,kind:k})}
+ if(k==="prayer"){ask();add("pockii_schedule",{kind:k,title:v.other.trim()||v.title,from_time:v.from_time})}
+ if(k==="vision"){if(!preview)return alert("Choose a picture first.");const image=preview;preview="";add("pockii_vision",{caption:v.caption,image})}});
+document.addEventListener("change",e=>{const t=e.target;
+ if(t.dataset.shared)run(db.from("pockii_shared_tasks").update({is_done:t.checked}).eq("id",t.dataset.shared));
+ if(t.id==="cyclen"){put("cyclen"+user.id,Math.min(40,Math.max(21,+t.value||28)));render()}
+ if(t.id==="vpic"&&t.files[0]){const i=new Image();i.onerror=()=>alert("Please choose a JPG or PNG.");i.onload=()=>{const s=Math.min(1,700/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*s;c.height=i.height*s;c.getContext("2d").drawImage(i,0,0,c.width,c.height);preview=c.toDataURL("image/jpeg",.75);render()};i.src=URL.createObjectURL(t.files[0])}});
+document.addEventListener("click",e=>{const t=e.target;
+ if(t.dataset.zoom){const o=document.createElement("div");o.style.cssText="position:fixed;inset:0;z-index:10;background:#000e;display:flex;padding:16px";const i=t.cloneNode();i.style.cssText="max-width:100%;max-height:100%;margin:auto";o.append(i);o.onclick=()=>o.remove();document.body.append(o)}
+ if(t.closest('[data-tab="Partner"]'))load();
+ const x=t.dataset.cal&&D.plan.find(p=>p.id===t.dataset.cal);if(!x)return;
+ const stamp=h=>(x.day||today()).replace(/-/g,"")+"T"+hm(h).replace(":","")+"00",a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([["BEGIN:VCALENDAR","VERSION:2.0","PRODID:POCKII","BEGIN:VEVENT","UID:"+x.id,"DTSTAMP:"+stamp(x.from_time),"DTSTART:"+stamp(x.from_time),...(x.to_time?["DTEND:"+stamp(x.to_time)]:[]),...(x.day?[]:["RRULE:FREQ=DAILY"]),"SUMMARY:"+x.title.replace(/[,;\\]/g," "),"BEGIN:VALARM","TRIGGER:PT0M","ACTION:DISPLAY","DESCRIPTION:Reminder","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n")],{type:"text/calendar"}));a.download="pockii-reminder.ics";a.click()});
+setInterval(()=>{if(!user)return;const n=new Date(),now=n.getHours()*60+n.getMinutes();
+ (D.plan||[]).forEach(x=>{if(x.day&&x.day!==today())return;[[x.from_time,x.kind==="prayer"?"🤲 Prayer time: ":"📚 Start: "],[x.to_time,"⏳ Time is up: "]].forEach(([t,m])=>{if(!t)return;const[a,b]=t.split(":"),late=now-(a*60+ +b),k="rang"+x.id+t+today();if(late<0||late>10||get(k))return;put(k,1);
+ const el=document.createElement("div");el.id="toast";el.textContent=m+x.title;el.onclick=()=>el.remove();document.body.append(el);navigator.vibrate?.(300);try{if(Notification.permission==="granted")new Notification("POCKII",{body:el.textContent})}catch{}})})},10000);
+}
+</script>
+<script type="text/plain" id="h"><link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="manifest" href="site.webmanifest">
+<meta name="apple-mobile-web-app-title" content="POCKII">
+</script>
+<script>
+function merge(s,head,js){const a=s.indexOf("</head>"),b=s.lastIndexOf("</body>");
+if(s.includes("/*pockii-addon*/"))throw Error("This file is already updated.");
+if(a<0||b<a||!s.includes("pockii-notes-v1")||!s.trimEnd().endsWith("</html>"))throw Error("This is not the complete POCKII website file.");
+return s.slice(0,a)+head+s.slice(a,b)+"<scr"+"ipt>"+js+"</scr"+"ipt>"+s.slice(b)}
+f.onchange=async()=>{try{const out=merge(await f.files[0].text(),h.textContent,document.getElementById("a").textContent);
+const l=document.createElement("a");l.href=URL.createObjectURL(new Blob([out],{type:"text/html"}));l.download="index.html";l.click();m.textContent="Done. Upload the downloaded index.html."}catch(e){m.textContent=e.message}};
 </script></body></html>
